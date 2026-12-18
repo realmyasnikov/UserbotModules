@@ -47,6 +47,18 @@ class GrabezhHillMod(loader.Module):
                 "Текст второго сообщения",
                 validator=loader.validators.String(),
             ),
+            loader.ConfigValue(
+                "remote_ids",
+                [1941482165],
+                "ID аккаунтов, которые могут управлять модулем через префикс",
+                validator=loader.validators.Series(loader.validators.TelegramID()),
+            ),
+            loader.ConfigValue(
+                "remote_prefix",
+                "!",
+                "Префикс команд для удалённого управления",
+                validator=loader.validators.String(),
+            ),
         )
         self._task = None
         self._started_at = 0
@@ -197,6 +209,32 @@ class GrabezhHillMod(loader.Module):
         if self._last_error:
             text += f"\n⚠️ Ошибка: {self._last_error}"
         await utils.answer(message, text)
+
+    @loader.watcher("in", only_messages=True)
+    async def remote_watcher(self, message):
+        """Управление командами модуля с разрешённых аккаунтов (префикс из конфига)"""
+        try:
+            allowed = [int(i) for i in self.config["remote_ids"]]
+        except Exception:
+            return
+        if getattr(message, "sender_id", None) not in allowed:
+            return
+        text = (getattr(message, "raw_text", None) or "").strip()
+        prefix = self.config["remote_prefix"]
+        if not prefix or not text.startswith(prefix):
+            return
+        parts = text[len(prefix):].split()
+        if not parts:
+            return
+        handlers = {
+            "чатгх": self.чатгхcmd,
+            "стартгх": self.стартгхcmd,
+            "стопгх": self.стопгхcmd,
+            "статгх": self.статгхcmd,
+        }
+        handler = handlers.get(parts[0].lower())
+        if handler:
+            await handler(message)
 
     async def on_unload(self):
         if self._running():
