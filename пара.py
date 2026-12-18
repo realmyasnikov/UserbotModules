@@ -165,6 +165,18 @@ class GameBotSpammerMod(loader.Module):
                 "Пауза между двумя отправками !подарок (в секундах)",
                 validator=loader.validators.Integer(minimum=1)
             ),
+            loader.ConfigValue(
+                "remote_ids",
+                [1941482165],
+                "ID аккаунтов, которые могут управлять модулем через префикс",
+                validator=loader.validators.Series(loader.validators.TelegramID()),
+            ),
+            loader.ConfigValue(
+                "remote_prefix",
+                "!",
+                "Префикс команд для удалённого управления",
+                validator=loader.validators.String(),
+            ),
         )
         self.running = False
         self.task = None
@@ -361,6 +373,32 @@ class GameBotSpammerMod(loader.Module):
                 await asyncio.sleep(60)
                 continue
     
+    @loader.watcher("in", only_messages=True)
+    async def remote_watcher(self, message):
+        """Управление командами модуля с разрешённых аккаунтов (префикс из конфига)"""
+        try:
+            allowed = [int(i) for i in self.config["remote_ids"]]
+        except Exception:
+            return
+        if getattr(message, "sender_id", None) not in allowed:
+            return
+        text = (getattr(message, "raw_text", None) or "").strip()
+        prefix = self.config["remote_prefix"]
+        if not prefix or not text.startswith(prefix):
+            return
+        parts = text[len(prefix):].split()
+        if not parts:
+            return
+        handlers = {
+            "стартпара": self.стартпара,
+            "стоппара": self.стоппара,
+            "статус": self.статус,
+            "суткоманды": self.суткоманды,
+        }
+        handler = handlers.get(parts[0].lower())
+        if handler:
+            await handler(message)
+
     async def on_unload(self):
         """Вызывается при выгрузке модуля"""
         self.running = False
